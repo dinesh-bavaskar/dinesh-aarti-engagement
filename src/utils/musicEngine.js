@@ -1,8 +1,8 @@
 /**
  * Romantic Instrumental Chamber Engine (Web Audio API)
- * Produces a warm felt-piano, harp arpeggio, and soft string pad progression
- * in F Major / Lydian with algorithmic stereo reverb and smooth fade-in / fade-out.
- * Starts strictly after user gesture (Android Chrome / iOS Safari compliant).
+ * Uses a hardware-clock lookahead scheduler anchored to AudioContext.currentTime
+ * plus a lightweight stereo delay reverb and master compressor so playback stays
+ * completely smooth and glitch-free even while scrolling on mobile devices.
  */
 
 const NOTE_FREQ = {
@@ -32,7 +32,6 @@ const NOTE_FREQ = {
   A5: 880.0,
 };
 
-// Romantic progression (8 bars of 6/8 gentle waltz)
 const PROGRESSION = [
   {
     bass: 'F2',
@@ -84,15 +83,19 @@ const PROGRESSION = [
   },
 ];
 
+const STEP_SECONDS = 0.52;
+const SCHEDULE_AHEAD_SECONDS = 0.85;
+const LOOKAHEAD_MS = 160;
+
 class RomanticMusicEngine {
   constructor() {
     this.ctx = null;
     this.masterGain = null;
-    this.dryGain = null;
-    this.reverbNode = null;
     this.toneFilter = null;
+    this.compressor = null;
     this.isPlaying = false;
-    this.timerId = null;
+    this.schedulerId = null;
+    this.nextNoteTime = 0;
     this.barIndex = 0;
     this.stepIndex = 0;
     this.wasPlayingBeforeHide = false;
@@ -119,81 +122,83 @@ class RomanticMusicEngine {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
     if (!AudioCtx) return false;
 
-    this.ctx = new AudioCtx();
+    this.ctx = new AudioCtx({ latencyHint: 'playback' });
 
     this.masterGain = this.ctx.createGain();
     this.masterGain.gain.setValueAtTime(0.0001, this.ctx.currentTime);
 
+    // Master limiter/compressor prevents speaker clipping or crackling on mobile
+    this.compressor = this.ctx.createDynamicsCompressor();
+    this.compressor.threshold.setValueAtTime(-16, this.ctx.currentTime);
+    this.compressor.knee.setValueAtTime(18, this.ctx.currentTime);
+    this.compressor.ratio.setValueAtTime(4, this.ctx.currentTime);
+    this.compressor.attack.setValueAtTime(0.01, this.ctx.currentTime);
+    this.compressor.release.setValueAtTime(0.25, this.ctx.currentTime);
+
     this.toneFilter = this.ctx.createBiquadFilter();
     this.toneFilter.type = 'lowpass';
-    this.toneFilter.frequency.setValueAtTime(2600, this.ctx.currentTime);
-    this.toneFilter.Q.setValueAtTime(0.6, this.ctx.currentTime);
+    this.toneFilter.frequency.setValueAtTime(2400, this.ctx.currentTime);
+    this.toneFilter.Q.setValueAtTime(0.5, this.ctx.currentTime);
 
-    this.dryGain = this.ctx.createGain();
-    this.dryGain.gain.setValueAtTime(0.65, this.ctx.currentTime);
+    const dryGain = this.ctx.createGain();
+    dryGain.gain.setValueAtTime(0.75, this.ctx.currentTime);
 
-    this.reverbNode = this.ctx.createConvolver();
-    this.reverbNode.buffer = this._createReverbImpulse(2.4, 2.8);
+    // Lightweight dual-delay room ambience (replaces heavy CPU ConvolverNode)
+    const delayL = this.ctx.createDelay(1.0);
+    delayL.delayTime.setValueAtTime(0.29, this.ctx.currentTime);
+    const delayR = this.ctx.createDelay(1.0);
+    delayR.delayTime.setValueAtTime(0.41, this.ctx.currentTime);
+
+    const feedbackL = this.ctx.createGain();
+    feedbackL.gain.setValueAtTime(0.26, this.ctx.currentTime);
+    const feedbackR = this.ctx.createGain();
+    feedbackR.gain.setValueAtTime(0.24, this.ctx.currentTime);
+
+    const echoFilter = this.ctx.createBiquadFilter();
+    echoFilter.type = 'lowpass';
+    echoFilter.frequency.setValueAtTime(1350, this.ctx.currentTime);
 
     const wetGain = this.ctx.createGain();
-    wetGain.gain.setValueAtTime(0.45, this.ctx.currentTime);
+    wetGain.gain.setValueAtTime(0.32, this.ctx.currentTime);
 
-    this.toneFilter.connect(this.dryGain);
-    this.dryGain.connect(this.masterGain);
+    this.toneFilter.connect(dryGain);
+    dryGain.connect(this.compressor);
 
-    this.toneFilter.connect(this.reverbNode);
-    this.reverbNode.connect(wetGain);
-    wetGain.connect(this.masterGain);
+    this.toneFilter.connect(delayL);
+    delayL.connect(feedbackL);
+    feedbackL.connect(delayR);
+    delayR.connect(feedbackR);
+    feedbackR.connect(echoFilter);
+    echoFilter.connect(delayL);
 
+    delayL.connect(wetGain);
+    delayR.connect(wetGain);
+    wetGain.connect(this.compressor);
+
+    this.compressor.connect(this.masterGain);
     this.masterGain.connect(this.ctx.destination);
-    return true;
-  }
 
-  _createReverbImpulse(seconds, decay) {
-    const rate = this.ctx.sampleRate;
-    const length = Math.floor(rate * seconds);
-    const impulse = this.ctx.createBuffer(2, length, rate);
-    for (let ch = 0; ch < 2; ch += 1) {
-      const data = impulse.getChannelData(ch);
-      let prev = 0;
-      for (let i = 0; i < length; i += 1) {
-        const t = i / length;
-        const white = Math.random() * 2 - 1;
-        // Soft low-passed tail for warm chamber resonance
-        prev = prev * 0.72 + white * 0.28;
-        data[i] = prev * Math.pow(1 - t, decay);
-      }
-    }
-    return impulse;
+    return true;
   }
 
   _playPluck(freq, time, duration, volume = 0.085, pan = 0) {
     if (!this.ctx || !freq) return;
-    const oscMain = this.ctx.createOscillator();
-    const oscHarm = this.ctx.createOscillator();
+    const osc = this.ctx.createOscillator();
     const voiceFilter = this.ctx.createBiquadFilter();
     const env = this.ctx.createGain();
 
-    oscMain.type = 'triangle';
-    oscMain.frequency.setValueAtTime(freq, time);
-
-    oscHarm.type = 'sine';
-    oscHarm.frequency.setValueAtTime(freq * 2, time);
-
-    const harmGain = this.ctx.createGain();
-    harmGain.gain.setValueAtTime(0.18, time);
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(freq, time);
 
     voiceFilter.type = 'lowpass';
-    voiceFilter.frequency.setValueAtTime(Math.min(freq * 4.5, 3200), time);
-    voiceFilter.frequency.exponentialRampToValueAtTime(Math.max(freq * 1.4, 420), time + duration);
+    voiceFilter.frequency.setValueAtTime(Math.min(freq * 4, 2800), time);
+    voiceFilter.frequency.exponentialRampToValueAtTime(Math.max(freq * 1.35, 380), time + duration);
 
     env.gain.setValueAtTime(0.0001, time);
-    env.gain.linearRampToValueAtTime(volume, time + 0.028);
+    env.gain.linearRampToValueAtTime(volume, time + 0.032);
     env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
-    oscMain.connect(voiceFilter);
-    oscHarm.connect(harmGain);
-    harmGain.connect(voiceFilter);
+    osc.connect(voiceFilter);
     voiceFilter.connect(env);
 
     if (this.ctx.createStereoPanner) {
@@ -205,57 +210,52 @@ class RomanticMusicEngine {
       env.connect(this.toneFilter);
     }
 
-    oscMain.start(time);
-    oscHarm.start(time);
-    oscMain.stop(time + duration + 0.05);
-    oscHarm.stop(time + duration + 0.05);
+    osc.start(time);
+    osc.stop(time + duration + 0.06);
   }
 
-  _playWarmPad(freqs, time, duration, volume = 0.028) {
+  _playWarmPad(freqs, time, duration, volume = 0.022) {
     if (!this.ctx) return;
-    freqs.forEach((name, idx) => {
+    // Limit pad voices cleanly to 3 warm notes to minimize mobile CPU polyphony
+    freqs.slice(0, 3).forEach((name, idx) => {
       const freq = NOTE_FREQ[name];
       if (!freq) return;
       const osc = this.ctx.createOscillator();
       const env = this.ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, time);
-      // Slight lush detune between pad voices
-      osc.detune.setValueAtTime((idx - 1.5) * 3.5, time);
+      osc.detune.setValueAtTime((idx - 1) * 3, time);
 
       env.gain.setValueAtTime(0.0001, time);
       env.gain.linearRampToValueAtTime(volume, time + 0.55);
-      env.gain.setValueAtTime(volume * 0.85, time + duration - 0.8);
+      env.gain.setValueAtTime(volume * 0.85, time + duration - 0.75);
       env.gain.exponentialRampToValueAtTime(0.0001, time + duration);
 
       osc.connect(env);
       env.connect(this.toneFilter);
       osc.start(time);
-      osc.stop(time + duration + 0.05);
+      osc.stop(time + duration + 0.06);
     });
   }
 
-  _scheduleStep() {
-    if (!this.isPlaying || !this.ctx) return;
-    const now = this.ctx.currentTime + 0.06;
+  _scheduleBarStep(time) {
     const bar = PROGRESSION[this.barIndex];
-    const stepMs = 520;
 
     if (this.stepIndex === 0) {
-      this._playWarmPad(bar.pad, now, 3.25, 0.025);
+      this._playWarmPad(bar.pad, time, 3.1, 0.024);
       if (bar.bass && NOTE_FREQ[bar.bass]) {
-        this._playPluck(NOTE_FREQ[bar.bass], now, 2.8, 0.075, -0.15);
+        this._playPluck(NOTE_FREQ[bar.bass], time, 2.7, 0.078, -0.14);
       }
     }
 
     const arpNote = bar.arp[this.stepIndex];
     if (arpNote && NOTE_FREQ[arpNote]) {
       const pan = (this.stepIndex - 2.5) * 0.14;
-      this._playPluck(NOTE_FREQ[arpNote], now, 1.85, 0.062, pan);
+      this._playPluck(NOTE_FREQ[arpNote], time, 1.75, 0.06, pan);
     }
 
     if (this.stepIndex === 2 && bar.melody && NOTE_FREQ[bar.melody]) {
-      this._playPluck(NOTE_FREQ[bar.melody], now + 0.04, 2.4, 0.058, 0.18);
+      this._playPluck(NOTE_FREQ[bar.melody], time + 0.04, 2.3, 0.056, 0.16);
     }
 
     this.stepIndex += 1;
@@ -263,8 +263,25 @@ class RomanticMusicEngine {
       this.stepIndex = 0;
       this.barIndex = (this.barIndex + 1) % PROGRESSION.length;
     }
+  }
 
-    this.timerId = window.setTimeout(() => this._scheduleStep(), stepMs);
+  _schedulerTick() {
+    if (!this.isPlaying || !this.ctx) return;
+
+    if (this.ctx.state === 'suspended') {
+      this.ctx.resume().catch(() => {});
+      return;
+    }
+
+    // If main thread stalled significantly during scroll, fast-forward cleanly without bunching notes
+    if (this.nextNoteTime < this.ctx.currentTime - 0.35) {
+      this.nextNoteTime = this.ctx.currentTime + 0.08;
+    }
+
+    while (this.nextNoteTime < this.ctx.currentTime + SCHEDULE_AHEAD_SECONDS) {
+      this._scheduleBarStep(this.nextNoteTime);
+      this.nextNoteTime += STEP_SECONDS;
+    }
   }
 
   async start() {
@@ -276,11 +293,14 @@ class RomanticMusicEngine {
 
     this.isPlaying = true;
     const now = this.ctx.currentTime;
+    this.nextNoteTime = now + 0.08;
+
     this.masterGain.gain.cancelScheduledValues(now);
     this.masterGain.gain.setValueAtTime(Math.max(this.masterGain.gain.value, 0.0001), now);
-    this.masterGain.gain.linearRampToValueAtTime(0.48, now + 1.4);
+    this.masterGain.gain.linearRampToValueAtTime(0.45, now + 1.3);
 
-    this._scheduleStep();
+    this._schedulerTick();
+    this.schedulerId = window.setInterval(() => this._schedulerTick(), LOOKAHEAD_MS);
     this._notify();
     return true;
   }
@@ -288,15 +308,15 @@ class RomanticMusicEngine {
   stop() {
     if (!this.isPlaying) return;
     this.isPlaying = false;
-    if (this.timerId) {
-      window.clearTimeout(this.timerId);
-      this.timerId = null;
+    if (this.schedulerId) {
+      window.clearInterval(this.schedulerId);
+      this.schedulerId = null;
     }
     if (this.ctx && this.masterGain) {
       const now = this.ctx.currentTime;
       this.masterGain.gain.cancelScheduledValues(now);
       this.masterGain.gain.setValueAtTime(Math.max(this.masterGain.gain.value, 0.0001), now);
-      this.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.85);
+      this.masterGain.gain.linearRampToValueAtTime(0.0001, now + 0.8);
     }
     this._notify();
   }

@@ -72,7 +72,7 @@ export default function CoupleSection() {
         <div className="relative ivory-card-paper rounded-[30px] border border-[#cfa553]/55 p-5 sm:p-8 md:p-10 shadow-[0_22px_60px_rgba(74,45,95,0.16)] overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent blur-sm card-foil-sweep z-10"
+            className="hidden sm:block pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent card-foil-sweep z-10"
           />
 
           {/* Ambient Floating DOM Lavender Hearts around Couple */}

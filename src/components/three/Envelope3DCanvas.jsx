@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { Float, Sparkles, useTexture } from '@react-three/drei';
 import * as THREE from 'three';
@@ -672,12 +672,26 @@ function LaceGatefoldCardRig({ isOpening, onOpenComplete, onCardClick }) {
 }
 
 export default function Envelope3DCanvas({ isOpening, onOpenComplete, onEnvelopeClick }) {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', check, { passive: true });
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
   return (
     <div className="w-full h-full">
       <Canvas
-        dpr={[1, 1.75]}
+        dpr={isMobile ? 1 : [1, 1.5]}
         camera={{ position: [0, 0.04, 6.15], fov: 42 }}
-        gl={{ antialias: true, alpha: true }}
+        gl={{
+          antialias: !isMobile,
+          alpha: true,
+          powerPreference: 'high-performance',
+        }}
       >
         <ambientLight intensity={1.35} color="#fff8f3" />
         <directionalLight position={[4, 6, 6]} intensity={1.65} color="#fff1dc" />
@@ -693,7 +707,7 @@ export default function Envelope3DCanvas({ isOpening, onOpenComplete, onEnvelope
         </Suspense>
 
         <Sparkles
-          count={58}
+          count={isMobile ? 28 : 54}
           scale={[6.5, 5.5, 3]}
           size={2.8}
           speed={0.5}

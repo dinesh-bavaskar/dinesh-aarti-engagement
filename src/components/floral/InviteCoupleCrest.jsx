@@ -11,7 +11,7 @@ export default function InviteCoupleCrest({ className = '' }) {
       <motion.div
         animate={{ scale: [0.95, 1.06, 0.95], opacity: [0.5, 0.85, 0.5] }}
         transition={{ duration: 4.5, repeat: Infinity, ease: 'easeInOut' }}
-        className="absolute -inset-3 rounded-full bg-radial from-[#f5e6ff] via-[#f9ecd5]/75 to-transparent blur-lg pointer-events-none"
+        className="hidden sm:block absolute -inset-3 rounded-full bg-radial from-[#f5e6ff] via-[#f9ecd5]/75 to-transparent blur-lg pointer-events-none"
       />
 
       {/* Slowly Rotating Dashed Golden Halo Ring */}
@@ -66,7 +66,7 @@ export default function InviteCoupleCrest({ className = '' }) {
             className="w-full h-full object-cover object-[50%_26%]"
           />
           {/* Subtle Foil Sheen Sweep */}
-          <div className="pointer-events-none absolute -top-10 -bottom-10 w-16 bg-gradient-to-r from-transparent via-[#fff8e4]/45 to-transparent blur-sm card-foil-sweep" />
+          <div className="hidden sm:block pointer-events-none absolute -top-10 -bottom-10 w-16 bg-gradient-to-r from-transparent via-[#fff8e4]/45 to-transparent card-foil-sweep" />
         </div>
       </motion.div>
     </div>

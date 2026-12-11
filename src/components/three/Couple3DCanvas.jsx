@@ -1,6 +1,8 @@
-import { Suspense, useEffect, useMemo, useRef } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame } from '@react-three/fiber';
 import { Float, OrbitControls, Sparkles, useTexture } from '@react-three/drei';
+import { useInView } from 'framer-motion';
+import { RotateCw } from 'lucide-react';
 import * as THREE from 'three';
 import coupleArtUrl from '../../assets/couple-3d.jpg';
 
@@ -21,7 +23,7 @@ function createArchShape(width, height) {
 
 function createArchFrontGeometry(width, height) {
   const shape = createArchShape(width, height);
-  const geo = new THREE.ShapeGeometry(shape, 36);
+  const geo = new THREE.ShapeGeometry(shape, 32);
   const pos = geo.attributes.position;
   const uv = geo.attributes.uv;
   for (let i = 0; i < pos.count; i += 1) {
@@ -57,7 +59,7 @@ function createArchBorderTubeGeometry(width, height) {
   );
   path.add(new THREE.LineCurve3(new THREE.Vector3(-halfW, archBaseY, 0), new THREE.Vector3(-halfW, -halfH, 0)));
 
-  return new THREE.TubeGeometry(path, 96, 0.048, 14, true);
+  return new THREE.TubeGeometry(path, 72, 0.048, 12, true);
 }
 
 function createHeartGeometry() {
@@ -71,10 +73,10 @@ function createHeartGeometry() {
   const geo = new THREE.ExtrudeGeometry(s, {
     depth: 0.06,
     bevelEnabled: true,
-    bevelThickness: 0.022,
-    bevelSize: 0.02,
-    bevelSegments: 4,
-    curveSegments: 16,
+    bevelThickness: 0.02,
+    bevelSize: 0.018,
+    bevelSegments: 3,
+    curveSegments: 12,
   });
   geo.center();
   return geo;
@@ -87,7 +89,7 @@ function createPetalGeometry() {
   shape.bezierCurveTo(0.02, 0.37, -0.02, 0.37, -0.07, 0.32);
   shape.bezierCurveTo(-0.14, 0.22, -0.11, 0.06, 0, 0);
 
-  const geo = new THREE.ShapeGeometry(shape, 8);
+  const geo = new THREE.ShapeGeometry(shape, 6);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
@@ -108,7 +110,6 @@ function ForegroundHearts({ heartGeo }) {
       { baseX: -0.95, baseY: 0.3, z: 0.44, speed: 0.36, phase: 2.3, scale: 0.28, gold: true },
       { baseX: 1.02, baseY: 0.2, z: 0.42, speed: 0.32, phase: 3.5, scale: 0.32, gold: false },
       { baseX: 0.0, baseY: 0.95, z: 0.32, speed: 0.28, phase: 4.7, scale: 0.38, gold: false },
-      { baseX: -0.55, baseY: -0.5, z: 0.5, speed: 0.33, phase: 5.2, scale: 0.26, gold: true },
     ],
     []
   );
@@ -149,11 +150,12 @@ function ForegroundHearts({ heartGeo }) {
   );
 }
 
-function ForegroundPetals({ petalGeo }) {
+function ForegroundPetals({ petalGeo, isMobile }) {
+  const count = isMobile ? 6 : 10;
   const groupRef = useRef(null);
   const petals = useMemo(
     () =>
-      Array.from({ length: 12 }, (_, idx) => ({
+      Array.from({ length: count }, (_, idx) => ({
         x: (Math.random() - 0.5) * 3.1,
         y: (Math.random() - 0.5) * 3.6,
         z: 0.24 + Math.random() * 0.55,
@@ -162,15 +164,16 @@ function ForegroundPetals({ petalGeo }) {
         scale: 0.52 + Math.random() * 0.42,
         color: idx % 3 === 0 ? '#f4e8fd' : idx % 2 === 0 ? '#d8b5ee' : '#e8cde6',
       })),
-    []
+    [count]
   );
 
   useFrame((state, delta) => {
     if (!groupRef.current) return;
+    const clampedDelta = Math.min(delta, 0.05);
     const t = state.clock.elapsedTime;
     groupRef.current.children.forEach((child, idx) => {
       const p = petals[idx];
-      p.y -= p.speed * delta;
+      p.y -= p.speed * clampedDelta;
       if (p.y < -1.9) {
         p.y = 1.9;
         p.x = (Math.random() - 0.5) * 3.0;
@@ -197,7 +200,7 @@ function ForegroundPetals({ petalGeo }) {
   );
 }
 
-function CoupleMandapScene() {
+function CoupleMandapScene({ isMobile }) {
   const texture = useTexture(coupleArtUrl);
   const frameGroupRef = useRef(null);
   const ringsRef = useRef(null);
@@ -214,7 +217,7 @@ function CoupleMandapScene() {
       bevelThickness: 0.015,
       bevelSize: 0.015,
       bevelSegments: 2,
-      curveSegments: 24,
+      curveSegments: 20,
     });
   }, []);
   const borderGeo = useMemo(() => createArchBorderTubeGeometry(width, height), []);
@@ -223,9 +226,9 @@ function CoupleMandapScene() {
 
   useEffect(() => {
     texture.colorSpace = THREE.SRGBColorSpace;
-    texture.anisotropy = 8;
+    texture.anisotropy = isMobile ? 4 : 8;
     texture.needsUpdate = true;
-  }, [texture]);
+  }, [texture, isMobile]);
 
   useEffect(() => {
     return () => {
@@ -239,16 +242,19 @@ function CoupleMandapScene() {
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
+    const clampedDelta = Math.min(delta, 0.05);
     if (frameGroupRef.current) {
+      const targetRotY = (isMobile ? 0 : state.pointer.x * 0.16) + Math.sin(t * 0.55) * 0.08;
+      const targetRotX = (isMobile ? 0 : -state.pointer.y * 0.08) + Math.cos(t * 0.45) * 0.025;
       frameGroupRef.current.rotation.y = THREE.MathUtils.lerp(
         frameGroupRef.current.rotation.y,
-        state.pointer.x * 0.16 + Math.sin(t * 0.55) * 0.06,
-        delta * 3
+        targetRotY,
+        clampedDelta * 3
       );
       frameGroupRef.current.rotation.x = THREE.MathUtils.lerp(
         frameGroupRef.current.rotation.x,
-        -state.pointer.y * 0.08 + Math.cos(t * 0.45) * 0.025,
-        delta * 3
+        targetRotX,
+        clampedDelta * 3
       );
       const breathe = 1 + Math.sin(t * 1.15) * 0.012;
       frameGroupRef.current.scale.setScalar(breathe);
@@ -261,25 +267,21 @@ function CoupleMandapScene() {
 
   return (
     <group ref={frameGroupRef}>
-      {/* Sculpted Ivory & Gold Arch Plaque Backing */}
       <mesh geometry={backGeo} position={[0, 0, -0.068]}>
         <meshStandardMaterial color="#f6edfb" roughness={0.55} metalness={0.12} />
       </mesh>
 
-      {/* 3D Gold Arch Molding Border */}
       <mesh geometry={borderGeo} position={[0, 0, 0]}>
         <meshStandardMaterial color="#d4ad5d" roughness={0.24} metalness={0.86} />
       </mesh>
 
-      {/* Pixar 3D Couple Artwork Mapped Cleanly Inside Arched Frame */}
       <mesh geometry={frontGeo} position={[0, 0, 0.012]}>
         <meshStandardMaterial map={texture} roughness={0.42} metalness={0.04} />
       </mesh>
 
-      {/* Twin Intertwined Glowing Golden Engagement Rings Crest */}
       <group ref={ringsRef} position={[0, -1.66, 0.34]}>
         <mesh position={[-0.065, 0, 0]} rotation={[0.3, 0.4, 0]}>
-          <torusGeometry args={[0.12, 0.022, 14, 36]} />
+          <torusGeometry args={[0.12, 0.022, 12, 28]} />
           <meshStandardMaterial
             color="#f5d585"
             roughness={0.18}
@@ -289,7 +291,7 @@ function CoupleMandapScene() {
           />
         </mesh>
         <mesh position={[0.065, 0.015, 0]} rotation={[-0.3, -0.4, 0]}>
-          <torusGeometry args={[0.12, 0.022, 14, 36]} />
+          <torusGeometry args={[0.12, 0.022, 12, 28]} />
           <meshStandardMaterial
             color="#f5d585"
             roughness={0.18}
@@ -300,20 +302,44 @@ function CoupleMandapScene() {
         </mesh>
       </group>
 
-      {/* 3D Floating Hearts & Silk Petals in Front of Couple */}
       <ForegroundHearts heartGeo={heartGeo} />
-      <ForegroundPetals petalGeo={petalGeo} />
+      <ForegroundPetals petalGeo={petalGeo} isMobile={isMobile} />
     </group>
   );
 }
 
 export default function Couple3DCanvas() {
+  const containerRef = useRef(null);
+  const inView = useInView(containerRef, { margin: '250px 0px' });
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
+  const [touchRotateEnabled, setTouchRotateEnabled] = useState(false);
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', check, { passive: true });
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
+  const controlsEnabled = !isMobile || touchRotateEnabled;
+
   return (
-    <div className="w-full h-[430px] sm:h-[500px] md:h-[540px] relative select-none">
+    <div
+      ref={containerRef}
+      style={{ touchAction: controlsEnabled ? 'none' : 'pan-y' }}
+      className="w-full h-[430px] sm:h-[500px] md:h-[540px] relative select-none"
+    >
       <Canvas
-        dpr={[1, 1.75]}
+        frameloop={inView ? 'always' : 'demand'}
+        dpr={isMobile ? 1 : [1, 1.5]}
         camera={{ position: [0, 0, 5.75], fov: 40 }}
-        gl={{ antialias: true, alpha: true }}
+        gl={{
+          antialias: !isMobile,
+          alpha: true,
+          powerPreference: 'high-performance',
+        }}
+        style={{ touchAction: controlsEnabled ? 'none' : 'pan-y' }}
       >
         <ambientLight intensity={1.4} color="#fff9f5" />
         <directionalLight position={[3, 5, 6]} intensity={1.45} color="#fff4e2" />
@@ -322,12 +348,12 @@ export default function Couple3DCanvas() {
 
         <Suspense fallback={null}>
           <Float speed={1.35} rotationIntensity={0.04} floatIntensity={0.14}>
-            <CoupleMandapScene />
+            <CoupleMandapScene isMobile={isMobile} />
           </Float>
         </Suspense>
 
         <Sparkles
-          count={56}
+          count={isMobile ? 26 : 50}
           scale={[3.8, 4.2, 2.2]}
           size={2.8}
           speed={0.42}
@@ -336,6 +362,7 @@ export default function Couple3DCanvas() {
         />
 
         <OrbitControls
+          enabled={controlsEnabled}
           enableZoom={false}
           enablePan={false}
           minPolarAngle={Math.PI / 2.35}
@@ -344,6 +371,22 @@ export default function Couple3DCanvas() {
           maxAzimuthAngle={Math.PI / 8}
         />
       </Canvas>
+
+      {/* Mobile Touch-Scroll Friendly 3D Rotation Toggle */}
+      {isMobile && (
+        <button
+          type="button"
+          onClick={() => setTouchRotateEnabled((prev) => !prev)}
+          className={`absolute bottom-3 right-3 z-20 inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[10px] font-display tracking-[0.12em] uppercase shadow-sm cursor-pointer transition-colors ${
+            touchRotateEnabled
+              ? 'border-[#b88d40] bg-[#f7e9d2] text-[#311f3d]'
+              : 'border-[#cfa553]/55 bg-[#fffdf8]/90 text-[#5e4472]'
+          }`}
+        >
+          <RotateCw className="h-3 w-3 text-[#b88d40]" />
+          <span>{touchRotateEnabled ? 'Done Rotating' : 'Tap to Rotate 3D'}</span>
+        </button>
+      )}
     </div>
   );
 }

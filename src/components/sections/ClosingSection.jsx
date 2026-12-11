@@ -65,7 +65,7 @@ export default function ClosingSection({ onReplayEnvelope }) {
         >
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent blur-sm card-foil-sweep z-10"
+            className="hidden sm:block pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent card-foil-sweep z-10"
           />
 
           {/* Laser-Cut Lace Gatefold Wings + Satin Bow Animation */}
@@ -184,7 +184,7 @@ export default function ClosingSection({ onReplayEnvelope }) {
                   {/* Foil Sheen Sweep */}
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute -top-12 -bottom-12 w-16 bg-gradient-to-r from-transparent via-[#fff8e4]/45 to-transparent blur-sm card-foil-sweep"
+                    className="hidden sm:block pointer-events-none absolute -top-12 -bottom-12 w-16 bg-gradient-to-r from-transparent via-[#fff8e4]/45 to-transparent card-foil-sweep"
                   />
                 </div>
               </motion.div>

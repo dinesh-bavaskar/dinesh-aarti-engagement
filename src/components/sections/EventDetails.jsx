@@ -158,7 +158,7 @@ export default function EventDetails() {
         <div className="ivory-card-paper relative rounded-[30px] border border-[#cfa553]/55 p-6 sm:p-10 md:p-12 shadow-[0_22px_60px_rgba(74,45,95,0.16)] text-center overflow-hidden">
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent blur-sm card-foil-sweep z-10"
+            className="hidden sm:block pointer-events-none absolute -top-20 -bottom-20 w-24 bg-gradient-to-r from-transparent via-[#fff6dc]/45 to-transparent card-foil-sweep z-10"
           />
 
           <p className="gsap-event-item font-display text-xs sm:text-sm tracking-[0.22em] uppercase text-[#8b6624] font-semibold">

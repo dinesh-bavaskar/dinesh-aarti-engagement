@@ -73,7 +73,7 @@ export default function NavigationDots() {
       {/* Mobile bottom floating quick-jump bar */}
       <nav
         aria-label="Invitation sections"
-        className="lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center justify-center gap-0.5 sm:gap-1 rounded-full border border-[#cfa553]/45 bg-[#fffdf8]/92 backdrop-blur-md px-2 py-1.5 shadow-[0_10px_28px_rgba(74,45,95,0.18)] max-w-[95vw] overflow-x-auto"
+        className="lg:hidden fixed bottom-3 left-1/2 -translate-x-1/2 z-40 flex items-center justify-center gap-0.5 sm:gap-1 rounded-full border border-[#cfa553]/45 bg-[#fffdf8]/96 px-2 py-1.5 shadow-[0_10px_28px_rgba(74,45,95,0.18)] max-w-[95vw] overflow-x-auto"
       >
         {SECTIONS_NAV.map((item) => {
           const active = activeId === item.id;

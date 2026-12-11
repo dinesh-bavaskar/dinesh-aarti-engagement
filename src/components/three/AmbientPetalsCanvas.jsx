@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 
@@ -9,7 +9,7 @@ function createPetalGeometry() {
   shape.bezierCurveTo(0.03, 0.48, -0.03, 0.48, -0.09, 0.42);
   shape.bezierCurveTo(-0.19, 0.28, -0.14, 0.08, 0, 0);
 
-  const geo = new THREE.ShapeGeometry(shape, 10);
+  const geo = new THREE.ShapeGeometry(shape, 8);
   const pos = geo.attributes.position;
   for (let i = 0; i < pos.count; i += 1) {
     const x = pos.getX(i);
@@ -42,19 +42,13 @@ function createBlossomGeometry() {
     );
   }
   shape.closePath();
-  const geo = new THREE.ShapeGeometry(shape, 6);
-  const pos = geo.attributes.position;
-  for (let i = 0; i < pos.count; i += 1) {
-    const x = pos.getX(i);
-    const y = pos.getY(i);
-    pos.setZ(i, (x * x + y * y) * 1.2);
-  }
+  const geo = new THREE.ShapeGeometry(shape, 5);
   geo.computeVertexNormals();
   return geo;
 }
 
 function createGlowTexture(inner = 'rgba(255, 244, 210, 1)', mid = 'rgba(230, 192, 114, 0.72)') {
-  const size = 64;
+  const size = 48;
   const canvas = document.createElement('canvas');
   canvas.width = size;
   canvas.height = size;
@@ -80,7 +74,12 @@ const PETAL_PALETTE = [
   '#d1e0d5',
 ];
 
-function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85, scrollProgressRef }) {
+function PetalsAndGoldField({ isMobile, scrollProgressRef }) {
+  const count = isMobile ? 20 : 40;
+  const blossomCount = isMobile ? 6 : 12;
+  const particleCount = isMobile ? 32 : 76;
+  const bokehCount = isMobile ? 8 : 20;
+
   const petalMeshRef = useRef(null);
   const blossomMeshRef = useRef(null);
   const pointsRef = useRef(null);
@@ -101,14 +100,14 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
         x: (Math.random() - 0.5) * 14,
         y: (Math.random() - 0.5) * 12,
         z: (Math.random() - 0.5) * 5 - 1,
-        speedY: 0.24 + Math.random() * 0.28,
-        swayAmp: 0.4 + Math.random() * 0.6,
-        swayFreq: 0.5 + Math.random() * 0.65,
-        rotSpeedX: (Math.random() - 0.5) * 0.9,
-        rotSpeedY: (Math.random() - 0.5) * 1.05,
-        rotSpeedZ: (Math.random() - 0.5) * 0.65,
+        speedY: 0.24 + Math.random() * 0.26,
+        swayAmp: 0.35 + Math.random() * 0.55,
+        swayFreq: 0.5 + Math.random() * 0.6,
+        rotSpeedX: (Math.random() - 0.5) * 0.85,
+        rotSpeedY: (Math.random() - 0.5) * 0.95,
+        rotSpeedZ: (Math.random() - 0.5) * 0.6,
         phase: Math.random() * Math.PI * 2,
-        scale: 0.55 + Math.random() * 0.65,
+        scale: 0.55 + Math.random() * 0.6,
         color: new THREE.Color(PETAL_PALETTE[idx % PETAL_PALETTE.length]),
       })),
     [count]
@@ -120,11 +119,11 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
         x: (Math.random() - 0.5) * 13,
         y: (Math.random() - 0.5) * 11,
         z: -1.5 - Math.random() * 2.5,
-        speedY: 0.14 + Math.random() * 0.16,
-        swayAmp: 0.3 + Math.random() * 0.45,
-        rotSpeedZ: (Math.random() - 0.5) * 0.8,
+        speedY: 0.14 + Math.random() * 0.15,
+        swayAmp: 0.3 + Math.random() * 0.4,
+        rotSpeedZ: (Math.random() - 0.5) * 0.75,
         phase: Math.random() * Math.PI * 2,
-        scale: 0.75 + Math.random() * 0.65,
+        scale: 0.75 + Math.random() * 0.6,
         color: new THREE.Color(idx % 2 === 0 ? '#ead4fa' : '#f8effd'),
       })),
     [blossomCount]
@@ -143,9 +142,8 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
   }, [particleCount]);
 
   const bokehGeo = useMemo(() => {
-    const bCount = 24;
-    const positions = new Float32Array(bCount * 3);
-    for (let i = 0; i < bCount; i += 1) {
+    const positions = new Float32Array(bokehCount * 3);
+    for (let i = 0; i < bokehCount; i += 1) {
       positions[i * 3] = (Math.random() - 0.5) * 13;
       positions[i * 3 + 1] = (Math.random() - 0.5) * 11;
       positions[i * 3 + 2] = -2 - Math.random() * 2.5;
@@ -153,7 +151,7 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
     return geo;
-  }, []);
+  }, [bokehCount]);
 
   const dummy = useMemo(() => new THREE.Object3D(), []);
 
@@ -202,28 +200,29 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
 
   useFrame((state, delta) => {
     const t = state.clock.elapsedTime;
+    const clampedDelta = Math.min(delta, 0.05);
     const scrollProgress = scrollProgressRef?.current || 0;
-    const scrollShift = scrollProgress * 3.4;
     const boundY = Math.max(viewport.height * 0.75, 6.4);
 
-    // Subtle camera parallax with pointer & scroll
-    camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.pointer.x * 0.28, delta * 2.5);
-    camera.position.y = THREE.MathUtils.lerp(
-      camera.position.y,
-      state.pointer.y * 0.18 - scrollProgress * 0.55,
-      delta * 2.5
-    );
+    if (!isMobile) {
+      camera.position.x = THREE.MathUtils.lerp(camera.position.x, state.pointer.x * 0.28, clampedDelta * 2.5);
+      camera.position.y = THREE.MathUtils.lerp(
+        camera.position.y,
+        state.pointer.y * 0.18 - scrollProgress * 0.5,
+        clampedDelta * 2.5
+      );
+    }
 
     if (petalMeshRef.current) {
       for (let i = 0; i < petalData.length; i += 1) {
         const p = petalData[i];
-        p.y -= p.speedY * delta;
+        p.y -= p.speedY * clampedDelta;
         if (p.y < -boundY) {
           p.y = boundY;
           p.x = (Math.random() - 0.5) * Math.max(viewport.width * 1.15, 9);
         }
         const swayX = Math.sin(t * p.swayFreq + p.phase) * p.swayAmp;
-        dummy.position.set(p.x + swayX, p.y + (scrollShift * 0.22) % 2, p.z);
+        dummy.position.set(p.x + swayX, p.y, p.z);
         dummy.rotation.set(
           t * p.rotSpeedX + p.phase,
           t * p.rotSpeedY + p.phase * 0.7,
@@ -239,19 +238,15 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
     if (blossomMeshRef.current) {
       for (let i = 0; i < blossomData.length; i += 1) {
         const b = blossomData[i];
-        b.y -= b.speedY * delta;
+        b.y -= b.speedY * clampedDelta;
         if (b.y < -boundY) {
           b.y = boundY;
           b.x = (Math.random() - 0.5) * Math.max(viewport.width * 1.1, 8.5);
         }
         const swayX = Math.cos(t * 0.45 + b.phase) * b.swayAmp;
         dummy.position.set(b.x + swayX, b.y, b.z);
-        dummy.rotation.set(
-          Math.sin(t * 0.4 + b.phase) * 0.45,
-          Math.cos(t * 0.35 + b.phase) * 0.45,
-          t * b.rotSpeedZ
-        );
-        dummy.scale.setScalar(b.scale * (0.94 + Math.sin(t * 1.4 + b.phase) * 0.08));
+        dummy.rotation.set(0.3, 0.2, t * b.rotSpeedZ);
+        dummy.scale.setScalar(b.scale);
         dummy.updateMatrix();
         blossomMeshRef.current.setMatrixAt(i, dummy.matrix);
       }
@@ -261,18 +256,16 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
     if (pointsRef.current) {
       const posAttr = pointsRef.current.geometry.attributes.position;
       for (let i = 0; i < particleCount; i += 1) {
-        let y = posAttr.getY(i) + delta * 0.16;
+        let y = posAttr.getY(i) + clampedDelta * 0.16;
         if (y > boundY) y = -boundY;
-        const x = posAttr.getX(i) + Math.sin(t * 0.45 + i) * delta * 0.09;
+        const x = posAttr.getX(i) + Math.sin(t * 0.45 + i) * clampedDelta * 0.08;
         posAttr.setXY(i, x, y);
       }
       posAttr.needsUpdate = true;
-      pointsRef.current.position.y = scrollShift * 0.15;
     }
 
-    if (bokehRef.current) {
+    if (bokehRef.current && !isMobile) {
       bokehRef.current.rotation.z = Math.sin(t * 0.12) * 0.08;
-      bokehRef.current.position.y = Math.sin(t * 0.3) * 0.25 + scrollShift * 0.08;
     }
   });
 
@@ -315,9 +308,9 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
       <points ref={bokehRef} geometry={bokehGeo}>
         <pointsMaterial
           map={bokehTex}
-          size={0.85}
+          size={0.82}
           transparent
-          opacity={0.42}
+          opacity={0.38}
           depthWrite={false}
           blending={THREE.AdditiveBlending}
         />
@@ -327,17 +320,31 @@ function PetalsAndGoldField({ count = 44, blossomCount = 14, particleCount = 85,
 }
 
 export default function AmbientPetalsCanvas({ scrollProgressRef }) {
+  const [isMobile, setIsMobile] = useState(
+    () => typeof window !== 'undefined' && window.innerWidth < 768
+  );
+
+  useEffect(() => {
+    const check = () => setIsMobile(window.innerWidth < 768);
+    window.addEventListener('resize', check, { passive: true });
+    return () => window.removeEventListener('resize', check);
+  }, []);
+
   return (
     <div
       className="fixed inset-0 z-0 pointer-events-none"
       aria-hidden="true"
     >
       <Canvas
-        dpr={[1, 1.5]}
+        dpr={isMobile ? 1 : [1, 1.5]}
         camera={{ position: [0, 0, 7.5], fov: 46 }}
-        gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
+        gl={{
+          antialias: !isMobile,
+          alpha: true,
+          powerPreference: 'high-performance',
+        }}
       >
-        <PetalsAndGoldField scrollProgressRef={scrollProgressRef} />
+        <PetalsAndGoldField isMobile={isMobile} scrollProgressRef={scrollProgressRef} />
       </Canvas>
     </div>
   );

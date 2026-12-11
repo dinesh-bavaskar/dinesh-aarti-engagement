@@ -1,145 +1,142 @@
-import { useId } from 'react';
+import { useId, useMemo } from 'react';
 import { motion } from 'framer-motion';
 import coupleArtUrl from '../../assets/couple-3d.jpg';
 
+let cachedLaceUrl = null;
+
 /**
- * Generates radial mandala lace cutouts inside an SVG <mask>
- * so the left/right gatefold wings have crisp laser-cut perforations
- * matching the luxury ivory lace invitation style.
+ * Generates and caches a crisp laser-cut mandala lace wing image once at runtime.
+ * Replacing 600+ live SVG <mask> primitives with a single cached raster texture
+ * keeps mobile scrolling buttery smooth at 60fps.
  */
-function buildMandalaHoles() {
-  const holes = [];
-  const cx = 0;
-  const cy = 350;
+function getLaceWingDataUrl() {
+  if (cachedLaceUrl) return cachedLaceUrl;
+  if (typeof document === 'undefined') return '';
+
+  const w = 360;
+  const h = 980;
+  const canvas = document.createElement('canvas');
+  canvas.width = w;
+  canvas.height = h;
+  const ctx = canvas.getContext('2d');
+
+  // 1. Draw sculpted ivory wing silhouette
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(w * 0.62, 0);
+  ctx.quadraticCurveTo(w * 0.42, h * 0.16, w * 0.35, h * 0.29);
+  ctx.quadraticCurveTo(w * 0.49, h * 0.41, w, h * 0.465);
+  ctx.lineTo(w, h * 0.525);
+  ctx.quadraticCurveTo(w * 0.62, h * 0.66, w * 0.46, h * 0.84);
+  ctx.quadraticCurveTo(w * 0.38, h * 0.94, w * 0.3, h);
+  ctx.lineTo(0, h);
+  ctx.closePath();
+
+  const grad = ctx.createLinearGradient(0, 0, w, h);
+  grad.addColorStop(0, '#fffdf8');
+  grad.addColorStop(0.55, '#f8efe2');
+  grad.addColorStop(1, '#efe2ce');
+  ctx.fillStyle = grad;
+  ctx.fill();
+
+  // 2. Punch laser-cut filigree mandala perforations cleanly via destination-out
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.fillStyle = '#000000';
+
+  const punchEllipse = (cx, cy, rx, ry, angle) => {
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  };
+
+  const punchCircle = (cx, cy, r) => {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fill();
+  };
 
   const rings = [
-    { r: 58, count: 9, rx: 11, ry: 4.5 },
-    { r: 96, count: 13, rx: 13, ry: 5.5 },
-    { r: 138, count: 17, rx: 15, ry: 6 },
-    { r: 184, count: 21, rx: 16, ry: 6.5 },
-    { r: 232, count: 25, rx: 17, ry: 7 },
-    { r: 282, count: 29, rx: 16, ry: 6.5 },
+    { r: 80, count: 9, rx: 15, ry: 6 },
+    { r: 132, count: 13, rx: 18, ry: 7.5 },
+    { r: 188, count: 17, rx: 20, ry: 8.5 },
+    { r: 250, count: 21, rx: 22, ry: 9 },
+    { r: 315, count: 25, rx: 23, ry: 9.5 },
+    { r: 382, count: 29, rx: 22, ry: 8.5 },
   ];
 
   rings.forEach((ring, rIdx) => {
     for (let i = 0; i < ring.count; i += 1) {
       const ang = -Math.PI * 0.47 + (i / (ring.count - 1)) * Math.PI * 0.94;
-      const x = cx + Math.cos(ang) * ring.r;
-      const y = cy + Math.sin(ang) * ring.r * 1.18;
-      if (x > 8 && x < 248 && y > 14 && y < 686) {
-        holes.push({
-          type: 'ellipse',
-          key: `m-${rIdx}-${i}`,
-          x,
-          y,
-          rx: ring.rx,
-          ry: ring.ry,
-          deg: (ang * 180) / Math.PI,
-        });
+      const x = Math.cos(ang) * ring.r;
+      const y = h * 0.495 + Math.sin(ang) * ring.r * 1.18;
+      if (x > 10 && x < w - 12 && y > 16 && y < h - 16) {
+        punchEllipse(x, y, ring.rx, ring.ry, ang);
         if (rIdx % 2 === 1) {
-          const dx = cx + Math.cos(ang) * (ring.r - 19);
-          const dy = cy + Math.sin(ang) * (ring.r - 19) * 1.18;
-          if (dx > 8 && dx < 248 && dy > 14 && dy < 686) {
-            holes.push({
-              type: 'circle',
-              key: `d-${rIdx}-${i}`,
-              x: dx,
-              y: dy,
-              r: 3.6,
-            });
+          const dx = Math.cos(ang) * (ring.r - 25);
+          const dy = h * 0.495 + Math.sin(ang) * (ring.r - 25) * 1.18;
+          if (dx > 10 && dx < w - 12 && dy > 16 && dy < h - 16) {
+            punchCircle(dx, dy, 4.8);
           }
         }
       }
     }
   });
 
-  // Top & bottom corner filigree medallions
   [
-    { x: 34, y: 78 },
-    { x: 38, y: 622 },
-  ].forEach((center, cIdx) => {
-    [28, 56, 84].forEach((r, sIdx) => {
+    { x: 48, y: 112 },
+    { x: 52, y: h - 112 },
+  ].forEach((center) => {
+    [38, 76, 114].forEach((r, sIdx) => {
       const steps = 8 + sIdx * 4;
       for (let k = 0; k < steps; k += 1) {
         const ang = (k / steps) * Math.PI * 2;
         const x = center.x + Math.cos(ang) * r;
         const y = center.y + Math.sin(ang) * r;
-        if (x > 10 && x < 244 && y > 12 && y < 688) {
-          holes.push({
-            type: 'ellipse',
-            key: `c-${cIdx}-${sIdx}-${k}`,
-            x,
-            y,
-            rx: 8.5,
-            ry: 3.8,
-            deg: (ang * 180) / Math.PI,
-          });
+        if (x > 12 && x < w - 16 && y > 14 && y < h - 14) {
+          punchEllipse(x, y, 11, 5, ang);
         }
       }
     });
   });
 
-  return holes;
+  ctx.restore();
+
+  // 3. Champagne gold inner edge filigree trim
+  ctx.strokeStyle = 'rgba(207, 165, 83, 0.7)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(w * 0.62, 0);
+  ctx.quadraticCurveTo(w * 0.42, h * 0.16, w * 0.35, h * 0.29);
+  ctx.quadraticCurveTo(w * 0.49, h * 0.41, w, h * 0.465);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.moveTo(w, h * 0.525);
+  ctx.quadraticCurveTo(w * 0.62, h * 0.66, w * 0.46, h * 0.84);
+  ctx.quadraticCurveTo(w * 0.38, h * 0.94, w * 0.3, h);
+  ctx.stroke();
+
+  cachedLaceUrl = canvas.toDataURL('image/png');
+  return cachedLaceUrl;
 }
 
-const LACE_HOLES = buildMandalaHoles();
-
-function LaceWingSVG({ side = 'left', uid }) {
+function LaceWingImage({ side = 'left', laceSrc }) {
   const isRight = side === 'right';
-  const maskId = `lace-wing-mask-${side}-${uid}`;
-  const gradId = `lace-paper-grad-${side}-${uid}`;
-
-  // Curved inner wing edge creating diamond top window & arched bottom opening
-  const wingPath =
-    'M 0 0 L 154 0 Q 108 112 88 202 Q 124 286 250 326 L 250 370 Q 156 462 116 588 Q 96 656 76 700 L 0 700 Z';
-
   return (
-    <svg
-      viewBox="0 0 250 700"
-      preserveAspectRatio="none"
-      className={`w-full h-full drop-shadow-[0_6px_14px_rgba(74,45,95,0.2)] ${
+    <img
+      src={laceSrc}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      className={`w-full h-full object-fill select-none pointer-events-none ${
         isRight ? '-scale-x-100' : ''
       }`}
-    >
-      <defs>
-        <linearGradient id={gradId} x1="0%" y1="0%" x2="100%" y2="100%">
-          <stop offset="0%" stopColor="#fffdf8" />
-          <stop offset="55%" stopColor="#f8efe2" />
-          <stop offset="100%" stopColor="#efe2ce" />
-        </linearGradient>
-
-        <mask id={maskId}>
-          <rect width="250" height="700" fill="#000000" />
-          <path d={wingPath} fill="#ffffff" />
-          {LACE_HOLES.map((h) =>
-            h.type === 'circle' ? (
-              <circle key={h.key} cx={h.x} cy={h.y} r={h.r} fill="#000000" />
-            ) : (
-              <ellipse
-                key={h.key}
-                cx={h.x}
-                cy={h.y}
-                rx={h.rx}
-                ry={h.ry}
-                transform={`rotate(${h.deg} ${h.x} ${h.y})`}
-                fill="#000000"
-              />
-            )
-          )}
-        </mask>
-      </defs>
-
-      <rect width="250" height="700" fill={`url(#${gradId})`} mask={`url(#${maskId})`} />
-
-      {/* Champagne Gold Filigree Trim along scalloped inner contour */}
-      <path
-        d="M 154 0 Q 108 112 88 202 Q 124 286 250 326 M 250 370 Q 156 462 116 588 Q 96 656 76 700"
-        fill="none"
-        stroke="#cfa553"
-        strokeWidth="2.2"
-        strokeOpacity="0.65"
-      />
-    </svg>
+    />
   );
 }
 
@@ -147,7 +144,7 @@ function SatinBowSVG({ uid }) {
   const ribbonGrad = `satin-rib-${uid}`;
   const shadeGrad = `satin-shade-${uid}`;
   return (
-    <svg viewBox="0 0 360 175" className="w-48 sm:w-64 h-auto overflow-visible drop-shadow-[0_10px_18px_rgba(74,45,95,0.25)]">
+    <svg viewBox="0 0 360 175" className="w-48 sm:w-64 h-auto overflow-visible">
       <defs>
         <linearGradient id={ribbonGrad} x1="0%" y1="0%" x2="100%" y2="100%">
           <stop offset="0%" stopColor="#fffdf9" />
@@ -212,7 +209,6 @@ function SatinBowSVG({ uid }) {
         stroke="#cfa553"
         strokeWidth="1.2"
       />
-      {/* Tiny Pearl-Gold Pin */}
       <circle cx="180" cy="55" r="5" fill="#e7c778" />
     </svg>
   );
@@ -220,7 +216,6 @@ function SatinBowSVG({ uid }) {
 
 /**
  * Interactive 3D Laser-Cut Lace Gatefold Overlay matching the ivory lace + satin bow card style.
- * Can auto-open on entrance and be clicked/tapped anytime to toggle or replay.
  */
 export default function LaceGatefoldOverlay({
   isOpen,
@@ -229,20 +224,21 @@ export default function LaceGatefoldOverlay({
   windowTitle = 'D & A',
 }) {
   const uid = useId().replace(/:/g, '');
+  const laceSrc = useMemo(() => getLaceWingDataUrl(), []);
 
   return (
     <>
-      {/* Subtle Permanent Scalloped Side Lace Trim after doors open */}
-      {showSideLaceTrim && (
+      {/* Subtle Scalloped Side Lace Trim after doors open */}
+      {showSideLaceTrim && laceSrc && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0 z-10 flex justify-between overflow-hidden rounded-[inherit]"
         >
           <div className="w-8 sm:w-16 h-full opacity-45">
-            <LaceWingSVG side="left" uid={`${uid}-trim`} />
+            <LaceWingImage side="left" laceSrc={laceSrc} />
           </div>
           <div className="w-8 sm:w-16 h-full opacity-45">
-            <LaceWingSVG side="right" uid={`${uid}-trim`} />
+            <LaceWingImage side="right" laceSrc={laceSrc} />
           </div>
         </div>
       )}
@@ -261,10 +257,10 @@ export default function LaceGatefoldOverlay({
           initial={{ rotateY: 0, opacity: 1 }}
           animate={isOpen ? { rotateY: -108, opacity: 0 } : { rotateY: 0, opacity: 1 }}
           transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
-          style={{ transformOrigin: 'left center' }}
+          style={{ transformOrigin: 'left center', willChange: 'transform, opacity' }}
           className="absolute inset-y-0 left-0 w-1/2 preserve-3d"
         >
-          <LaceWingSVG side="left" uid={uid} />
+          {laceSrc && <LaceWingImage side="left" laceSrc={laceSrc} />}
         </motion.div>
 
         {/* Right Gatefold Lace Wing */}
@@ -272,13 +268,13 @@ export default function LaceGatefoldOverlay({
           initial={{ rotateY: 0, opacity: 1 }}
           animate={isOpen ? { rotateY: 108, opacity: 0 } : { rotateY: 0, opacity: 1 }}
           transition={{ duration: 1.35, ease: [0.22, 1, 0.36, 1] }}
-          style={{ transformOrigin: 'right center' }}
+          style={{ transformOrigin: 'right center', willChange: 'transform, opacity' }}
           className="absolute inset-y-0 right-0 w-1/2 preserve-3d"
         >
-          <LaceWingSVG side="right" uid={uid} />
+          {laceSrc && <LaceWingImage side="right" laceSrc={laceSrc} />}
         </motion.div>
 
-        {/* Diamond Peekaboo Couple Portrait Window above Bow (like reference) */}
+        {/* Diamond Peekaboo Couple Portrait Window above Bow */}
         <motion.div
           initial={{ opacity: 1, scale: 1 }}
           animate={isOpen ? { opacity: 0, scale: 1.15 } : { opacity: 1, scale: 1 }}

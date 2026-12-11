@@ -86,11 +86,11 @@ export default function MainInvitation() {
         onPointerMove={handlePointerMove}
         onPointerLeave={resetTilt}
       >
-        {/* Soft Floating Halo Behind Card */}
+        {/* Soft Floating Halo Behind Card (desktop only for mobile scroll speed) */}
         <motion.div
           animate={{ scale: [0.98, 1.04, 0.98], opacity: [0.65, 0.95, 0.65] }}
           transition={{ duration: 5.5, repeat: Infinity, ease: 'easeInOut' }}
-          className="absolute -inset-6 sm:-inset-10 rounded-[36px] bg-radial from-[#fffaf6]/80 via-[#dfcaf2]/52 to-transparent blur-2xl pointer-events-none"
+          className="hidden sm:block absolute -inset-6 sm:-inset-10 rounded-[36px] bg-radial from-[#fffaf6]/80 via-[#dfcaf2]/52 to-transparent blur-2xl pointer-events-none"
           aria-hidden="true"
         />
 
@@ -123,7 +123,7 @@ export default function MainInvitation() {
             {/* Periodic Diagonal Champagne Foil Sheen Sweep */}
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute -top-20 -bottom-20 w-28 bg-gradient-to-r from-transparent via-[#fff6dc]/60 to-transparent blur-sm card-foil-sweep z-20"
+              className="hidden sm:block pointer-events-none absolute -top-20 -bottom-20 w-28 bg-gradient-to-r from-transparent via-[#fff6dc]/55 to-transparent card-foil-sweep z-20"
             />
 
             {/* Laser-Cut Botanical Lace Gatefold Reveal on Arrival */}

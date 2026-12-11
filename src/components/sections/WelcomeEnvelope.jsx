@@ -19,8 +19,8 @@ export default function WelcomeEnvelope({ onOpenStart, onRevealComplete }) {
       id="welcome-section"
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0, scale: 1.05, filter: 'blur(8px)' }}
-      transition={{ duration: 0.95, ease: [0.22, 1, 0.36, 1] }}
+      exit={{ opacity: 0, scale: 1.03 }}
+      transition={{ duration: 0.75, ease: [0.22, 1, 0.36, 1] }}
       className="relative z-20 min-h-[100dvh] w-full flex flex-col items-center justify-between px-4 py-8 sm:py-10 overflow-hidden"
     >
       {/* Subtle Botanical Framing */}

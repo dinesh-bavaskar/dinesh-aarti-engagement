@@ -21,7 +21,7 @@ export default function FloralCorner({ position = 'top-left', className = '', de
     >
       <motion.svg
         viewBox="0 0 220 220"
-        className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 overflow-visible drop-shadow-[0_6px_14px_rgba(74,45,95,0.1)]"
+        className="w-28 h-28 sm:w-36 sm:h-36 md:w-44 md:h-44 overflow-visible"
         animate={{ rotate: [0, 1.4, -0.8, 0], y: [0, -2, 1, 0] }}
         transition={{
           duration: 7 + delay * 2,
